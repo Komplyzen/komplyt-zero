@@ -328,7 +328,7 @@ export function toolError(
 export type ToolScope = 'kg:read' | 'kg:write';
 
 /** Tool names as a union type for exhaustive checking */
-export type ToolName = 'kg_node_create' | 'kg_node_update' | 'kg_query' | 'kg_relate' | 'kg_session_start' | 'kg_session_end' | 'kg_session_info' | 'kg_meta_model' | 'kg_status';
+export type ToolName = 'kg_node_create' | 'kg_node_update' | 'kg_query' | 'kg_relate' | 'kg_session_start' | 'kg_session_end' | 'kg_session_info' | 'kg_meta_model' | 'kg_status' | 'kg_container_list';
 
 /**
  * MCP tool annotations for client behavior hints (OpenAI marketplace requirement).
@@ -418,6 +418,7 @@ export const TOOL_SCOPES: Record<ToolName, ToolScope> = {
   kg_session_info: 'kg:read',
   kg_meta_model: 'kg:read',
   kg_status: 'kg:read',
+  kg_container_list: 'kg:read',
 } as const;
 
 // ============================================================
@@ -449,7 +450,7 @@ export const nodeCreateParamsSchema = z.strictObject({
   status: Status.optional().describe('Initial status: open, resolved, blocked or done. Defaults to open for problem and todo, so they show up in kg_status.'),
   relates_to: coercibleStringArray.optional().describe('Node IDs to relate to (max 20)'),
   project: z.string().optional().describe('Project name to file the node under (defaults to the session project)'),
-  container: z.string().optional().describe('Container ID. If omitted, uses tenant default container.'),
+  container: z.string().trim().min(1).optional().describe('Container name or id (see kg_container_list). If omitted, the session pin is used, else the default container.'),
   tags: coercibleStringArray.optional().describe('Free-form labels for filtering, as an array of strings'),
 });
 export type NodeCreateParams = z.infer<typeof nodeCreateParamsSchema>;
@@ -459,6 +460,7 @@ export const nodeUpdateParamsSchema = z.strictObject({
   status: Status.optional().describe('New status: open, resolved, blocked or done'),
   content: z.string().optional().describe('Updated content. Regenerates embedding.'),
   tags: coercibleStringArray.optional().describe('Replaces ALL tags on the node: send the full list you want to keep. An empty array removes every tag; omit to leave tags unchanged.'),
+  container: z.string().trim().min(1).optional().describe('Move the node to this container (name or id, see kg_container_list). Only for fixing a node filed in the wrong container, and only when a user asks or after confirming the misfiling.'),
 });
 export type NodeUpdateParams = z.infer<typeof nodeUpdateParamsSchema>;
 
@@ -469,6 +471,7 @@ export const queryParamsSchema = z.strictObject({
   status: Status.optional().describe('Only nodes with this status'),
   project: z.string().optional().describe('Only nodes in this project'),
   author: z.string().optional().describe('Only nodes by this author'),
+  container: z.string().trim().min(1).optional().describe('Only nodes in this container (name or id, see kg_container_list). Omit to search every container you can access.'),
   tenant: z.string().optional().describe('Only nodes of this tenant (defaults to your own)'),
   include_related: coercibleBool.default(false).describe('Include directly related nodes'),
   spread: coercibleBool.default(true).describe('Enable spreading activation'),
@@ -496,6 +499,7 @@ export const sessionStartParamsSchema = z.strictObject({
   project: z.string().optional().describe('Project to scope the session to'),
   create_project: coercibleBool.default(false).describe('Create the project if it does not exist'),
   notes: z.string().optional().describe('Session notes'),
+  container: z.string().trim().min(1).optional().describe('Pin yourself to this container (name or id, see kg_container_list) until you start another session or end this one. New nodes then default to it, and a kg_node_create naming another container is refused. A move with kg_node_update names its own destination and is not blocked by the pin. Starting a session without container clears any earlier pin.'),
 });
 export type SessionStartParams = z.infer<typeof sessionStartParamsSchema>;
 
@@ -504,6 +508,10 @@ export type SessionEndParams = z.infer<typeof sessionEndParamsSchema>;
 
 export const sessionInfoParamsSchema = z.strictObject({});
 export type SessionInfoParams = z.infer<typeof sessionInfoParamsSchema>;
+
+// --- kg_container_list ---
+export const containerListParamsSchema = z.strictObject({});
+export type ContainerListParams = z.infer<typeof containerListParamsSchema>;
 
 // --- kg_status ---
 export const statusParamsSchema = z.strictObject({
@@ -529,6 +537,13 @@ export type MetaModelParams = z.infer<typeof metaModelParamsSchema>;
 // RESPONSE SCHEMAS (matching Rust responses)
 // ============================================================
 
+// --- Container reference: how every response names a container ---
+export const containerRefSchema = z.object({
+  id: z.string().describe('Canonical container id, without the container: prefix'),
+  name: z.string(),
+});
+export type ContainerRefResponse = z.infer<typeof containerRefSchema>;
+
 // --- NodeDbRow: raw row from database queries (SELECT *, project.name AS project_name ...) ---
 export interface NodeDbRow {
   id: string;
@@ -538,6 +553,8 @@ export interface NodeDbRow {
   status?: string;
   project?: string;
   project_name?: string;
+  container?: string | null;
+  container_name?: string | null;
   tags?: string[];
   author?: string;
   author_name?: string;
@@ -560,6 +577,7 @@ export const nodeResponseSchema = z.object({
   source: z.string().optional(),
   status: Status.optional(),
   project: z.string().optional(),
+  container: containerRefSchema.nullable().optional().describe('Where the node lives; null for older nodes that have no container'),
   tags: z.array(z.string()).optional(),
   author: z.string().optional(),
   tenant: z.string().optional(),
@@ -588,6 +606,7 @@ export function nodeToResponse(node: NodeDbRow): NodeResponse {
     source: node.source,
     status: node.status as NodeResponse['status'],
     project: node.project_name,
+    container: node.container ? { id: extractRecordId(node.container, 'container'), name: node.container_name ?? '' } : null,
     tags: node.tags,
     author: node.author_name,
     tenant: node.tenant_name,
@@ -639,6 +658,8 @@ export const nodeCreateResponseSchema = z.object({
   author: z.string().optional(),
   tenant: z.string().optional(),
   tags: z.array(z.string()).optional(),
+  container: containerRefSchema,
+  warning: z.string().optional(),
   session: z.string(),
   edges_created: z.number(),
 });
@@ -649,6 +670,10 @@ export const nodeUpdateResponseSchema = z.object({
   id: z.string(),
   new_decay_score: z.number(),
   node: nodeResponseSchema,
+  moved: z.object({
+    from: containerRefSchema.nullable(),
+    to: containerRefSchema,
+  }).optional().describe('Present when the node was moved to another container'),
 });
 export type NodeUpdateResponse = z.infer<typeof nodeUpdateResponseSchema>;
 
@@ -685,8 +710,19 @@ export const sessionStartResponseSchema = z.object({
   tenant: z.string().optional(),
   notes: z.string().optional(),
   nodes_decayed: z.number(),
+  container: containerRefSchema.optional().describe('The pinned container, when the session was started with one'),
+  containers: z.array(containerRefSchema.extend({ is_default: z.boolean() })).describe('Containers you can use (the first 20; see containers_total and kg_container_list)'),
+  containers_total: z.number().describe('How many containers you can use'),
+  hint: z.string().optional(),
 });
 export type SessionStartResponse = z.infer<typeof sessionStartResponseSchema>;
+
+// --- ContainerListResponse (kg_container_list) ---
+export const containerListToolResponseSchema = z.object({
+  containers: z.array(containerRefSchema.extend({ is_default: z.boolean() })),
+  count: z.number(),
+});
+export type ContainerListToolResponse = z.infer<typeof containerListToolResponseSchema>;
 
 // --- SessionInfoResponse ---
 export const sessionInfoResponseSchema = z.object({

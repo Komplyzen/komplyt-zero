@@ -63,6 +63,16 @@ Since an update replaces the content, always start from the node's current text 
 
 **Keep secrets out of nodes.** Content is stored as plain text and is visible to everyone with access to its container. Treat the graph like a shared wiki, not like a password manager.
 
+## Containers
+
+A container decides who can see a node. Call `kg_container_list`, or read the list `kg_session_start` returns, to see the containers you can use. Give a container by name or by id: `client-x`, `5` and `container:5` mean the same container, and when a value is one container's id and another's name, the id wins. Names match in any letter case, but when two containers differ only in case the exact spelling wins and any other spelling is refused as ambiguous.
+
+**Pin yourself to a container.** Pass `container` to `kg_session_start` and every `kg_node_create` you make goes there until you start another session (which sets or clears the pin) or end this one. The pin belongs to you, not to the session, because sessions are shared by everyone in a tenant; two agents running as the same user share it, and the last session start wins. A `kg_node_create` that names a different container is refused, so an agent cannot drift while creating. The pin covers creating nodes only: a move names its own destination, and the links a new node makes with `relates_to` or `kg_relate` can still cross containers. Without a pin, a write with no container goes to the default container, and when you have several containers the result carries a warning saying where it landed. Searches are not pinned: `kg_query` looks in every container you can use unless you pass `container`, and then it returns only that container's nodes (a hit's `neighbors` list can still name a node elsewhere: an id, direction and weight, never its content).
+
+**Fix a misfiled node by moving it.** `kg_node_update` with `container` moves a node to another container you can use. Do it only when a user asks or after confirming the node is in the wrong place, never to tidy up. There is still no delete. A node cannot be moved out of a container that is deleted, or back to no container; a node that has no container (an older node) can be moved into one.
+
+A move does not erase anything. The node's edges stay, so an edge to a neighbour in the old container still shows that the node exists and how strongly it is linked, though not what it says. Stored meta-models of the old container (see [meta-model.md](meta-model.md)) are computed ahead of time and keep reflecting the node until the next run. To remove data for good, use the container deletion path.
+
 ## Closing a session
 
 Most of the value is lost at the end of a session, when the agent has learned something and the context is about to be cleared. We close every working session with the same five steps, in this order:

@@ -113,7 +113,7 @@ export async function wipeData(db: Surreal, opts: { keepAuthSessions?: boolean }
       await db.query(
         `DELETE meta_model; DELETE tenant_tier; DELETE training_run; DELETE edge; DELETE decay_event; DELETE node; DELETE granted; DELETE container;
          DELETE session; DELETE principal; DELETE author; DELETE project; DELETE tenant;
-         DELETE audit_log;${authSessions}`
+         DELETE audit_log; DELETE user_pin;${authSessions}`
       );
       return;
     } catch (err) {

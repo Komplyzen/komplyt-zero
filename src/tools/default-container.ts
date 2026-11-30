@@ -18,6 +18,11 @@ const logger = childLogger('default-container');
 
 export const DEFAULT_CONTAINER_NAME = 'Company Knowledge';
 
+/** The fixed id of a tenant's default container (without the `container:` prefix). */
+export function defaultContainerId(tenantId: string): string {
+  return `${tenantId}_default`;
+}
+
 /** The tenant's default container exists but was deleted (soft delete, awaiting purge). */
 export class DefaultContainerDeletedError extends Error {
   constructor(tenantId: string) {
@@ -74,7 +79,7 @@ export async function ensureDefaultContainer(db: KgDbClient, tenantId: string): 
         granted_principals = [type::record('principal', $principal_id)],
         created_at = time::now()`,
         {
-          container_id: `${tenantId}_default`,
+          container_id: defaultContainerId(tenantId),
           name: DEFAULT_CONTAINER_NAME,
           tenant_id: tenantId,
           principal_id: principal,

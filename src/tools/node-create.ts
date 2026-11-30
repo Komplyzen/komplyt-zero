@@ -12,7 +12,14 @@ import {
   extractRecordId,
 } from '../contracts.js';
 import { childLogger } from '../logger.js';
-import { DefaultContainerDeletedError, ensureDefaultContainer } from './default-container.js';
+import { DEFAULT_CONTAINER_NAME, DefaultContainerDeletedError, ensureDefaultContainer } from './default-container.js';
+import {
+  ContainerRef,
+  describeContainers,
+  listAccessibleContainers,
+  resolveContainer,
+} from './container-resolver.js';
+import { resolveUserPin } from './session-pin.js';
 
 const logger = childLogger('node-create');
 
@@ -45,6 +52,65 @@ async function getSessionProject(
   };
 }
 
+type ContainerChoice =
+  | { container: ContainerRef; warning?: string }
+  | { error: ToolResult };
+
+/**
+ * Where a new node goes: the named container, else the session pin, else the default container.
+ * A session pin is strict: naming another container is refused. With no pin and no name, the
+ * write still goes to the default, with a warning when the caller has several containers.
+ */
+async function chooseContainer(
+  db: KgDbClient,
+  ctx: ToolContext,
+  requested: string | undefined
+): Promise<ContainerChoice> {
+  let accessible = await listAccessibleContainers(db, ctx);
+
+  const pin = await resolveUserPin(db, ctx, accessible);
+  if (pin && !pin.found) return { error: toolError('NOT_FOUND', pin.message) };
+
+  if (requested) {
+    const named = await resolveContainer(db, ctx, requested, accessible);
+    if (!named.found) return { error: toolError('NOT_FOUND', named.message) };
+    if (pin && named.container.id !== pin.container.id) {
+      return {
+        error: toolError(
+          'INVALID_INPUT',
+          `You are pinned to '${pin.container.name}', so a write to '${named.container.name}' is refused. Omit container, or start a new session to change the pin.`
+        ),
+      };
+    }
+    return { container: named.container };
+  }
+
+  if (pin) return { container: pin.container };
+
+  let defaultId: string;
+  try {
+    defaultId = await ensureDefaultContainer(db, ctx.tenantId);
+  } catch (err) {
+    if (err instanceof DefaultContainerDeletedError) {
+      return { error: toolError('NOT_FOUND', 'The default container was deleted and is awaiting purge; nothing was saved.') };
+    }
+    throw err;
+  }
+
+  // First use creates the default container, so the list fetched above may not have it yet.
+  if (!accessible.some((c) => c.id === defaultId)) accessible = await listAccessibleContainers(db, ctx);
+  // ensureDefaultContainer has just confirmed this container exists and is live. A caller without a
+  // grant on it is refused by the node RLS on the write, as before.
+  const container = accessible.find((c) => c.id === defaultId)
+    ?? { id: defaultId, name: DEFAULT_CONTAINER_NAME, is_default: true };
+  return {
+    container,
+    warning: accessible.length > 1
+      ? `Saved to the default container '${container.name}'. You can use ${accessible.length} containers (${describeContainers(accessible)}); pass container, or pin one with kg_session_start, to choose where nodes go.`
+      : undefined,
+  };
+}
+
 async function createNode(
   db: KgDbClient,
   embed: EmbeddingProvider,
@@ -74,6 +140,12 @@ async function createNode(
       );
     }
   }
+
+  // Decide where the node goes before anything is spent or written (embedding, author row).
+  const target = await chooseContainer(db, ctx, params.container);
+  if ('error' in target) return target.error;
+  const { container, warning } = target;
+  const containerId = container.id;
 
   // A node without a vector would be invisible to semantic search, so a failed
   // embedding fails the create; the caller can retry.
@@ -117,28 +189,6 @@ async function createNode(
       `CREATE type::record('author', $author_id) SET name = $author_id, tenant = type::record('tenant', $tenant_id)`,
       { author_id: authorId, tenant_id: ctx.tenantId }
     );
-  }
-
-  let containerId: string;
-  if (params.container) {
-    const cid = extractRecordId(params.container, 'container');
-    const containerExists = await db.queryOne<{ id: string }>(
-      `SELECT id FROM container WHERE id = type::record('container', $container_id) LIMIT 1`,
-      { container_id: cid }
-    );
-    if (!containerExists) {
-      return toolError('NOT_FOUND', `Container not found or not accessible: ${params.container}`);
-    }
-    containerId = cid;
-  } else {
-    try {
-      containerId = await ensureDefaultContainer(db, ctx.tenantId);
-    } catch (err) {
-      if (err instanceof DefaultContainerDeletedError) {
-        return toolError('NOT_FOUND', 'The default container was deleted and is awaiting purge; nothing was saved.');
-      }
-      throw err;
-    }
   }
 
   const sessionId = extractRecordId(ctx.currentSession, 'session');
@@ -241,6 +291,8 @@ async function createNode(
     author: ctx.claims.sub,
     tenant: ctx.tenantId,
     tags: params.tags,
+    container: { id: container.id, name: container.name },
+    ...(warning && { warning }),
     session: ctx.currentSession,
     edges_created: edgesCreated,
   });

@@ -8,6 +8,7 @@ import { sessionEndTool } from './session-end.js';
 import { sessionInfoTool } from './session-info.js';
 import { metaModelTool } from './meta-model.js';
 import { statusTool } from './status.js';
+import { containerListTool } from './container-list.js';
 
 const tools: ToolHandler[] = [
   nodeCreateTool,
@@ -19,6 +20,7 @@ const tools: ToolHandler[] = [
   sessionInfoTool,
   statusTool,
   metaModelTool,
+  containerListTool,
 ];
 
 export const toolRegistry: ToolRegistry = {
@@ -36,4 +38,5 @@ export {
   sessionInfoTool,
   statusTool,
   metaModelTool,
+  containerListTool,
 };
