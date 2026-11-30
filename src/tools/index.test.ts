@@ -62,6 +62,6 @@ describe('tool registry (OpenAI review rule L17: no dynamic action-dispatch tool
       })
       .map((t) => t.name)
       .sort();
-    expect(callable).toEqual(['kg_meta_model', 'kg_query', 'kg_session_info', 'kg_status']);
+    expect(callable).toEqual(['kg_container_list', 'kg_meta_model', 'kg_query', 'kg_session_info', 'kg_status']);
   });
 });

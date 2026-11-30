@@ -20,10 +20,10 @@ async function getStatus(db: KgDbClient, tenantId: string, project?: string): Pr
 
   const fetchOpenTodos = async (): Promise<NodeDbRow[]> => {
     const query = project
-      ? `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name FROM node
+      ? `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name, container.name AS container_name FROM node
          WHERE type = 'todo' AND status = 'open' AND tenant = type::record('tenant', $tenant_id) AND project.name = $project
          ORDER BY session_activated DESC LIMIT 10`
-      : `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name FROM node
+      : `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name, container.name AS container_name FROM node
          WHERE type = 'todo' AND status = 'open' AND tenant = type::record('tenant', $tenant_id)
          ORDER BY session_activated DESC LIMIT 10`;
     return db.query<NodeDbRow>(query, project ? { project, tenant_id: tenantId } : { tenant_id: tenantId });
@@ -31,10 +31,10 @@ async function getStatus(db: KgDbClient, tenantId: string, project?: string): Pr
 
   const fetchOpenProblems = async (): Promise<NodeDbRow[]> => {
     const query = project
-      ? `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name FROM node
+      ? `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name, container.name AS container_name FROM node
          WHERE type = 'problem' AND (status = 'open' OR status = 'blocked') AND tenant = type::record('tenant', $tenant_id) AND project.name = $project
          ORDER BY session_activated DESC LIMIT 10`
-      : `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name FROM node
+      : `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name, container.name AS container_name FROM node
          WHERE type = 'problem' AND (status = 'open' OR status = 'blocked') AND tenant = type::record('tenant', $tenant_id)
          ORDER BY session_activated DESC LIMIT 10`;
     return db.query<NodeDbRow>(query, project ? { project, tenant_id: tenantId } : { tenant_id: tenantId });
@@ -43,10 +43,10 @@ async function getStatus(db: KgDbClient, tenantId: string, project?: string): Pr
   const fetchRecentDecisions = async (): Promise<NodeDbRow[]> => {
     const minSession = Math.max(0, currentSession - 3);
     const query = project
-      ? `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name FROM node
+      ? `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name, container.name AS container_name FROM node
          WHERE type = 'decision' AND tenant = type::record('tenant', $tenant_id) AND session_activated.session_num >= $min_session AND project.name = $project
          ORDER BY session_activated.session_num DESC LIMIT 10`
-      : `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name FROM node
+      : `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name, container.name AS container_name FROM node
          WHERE type = 'decision' AND tenant = type::record('tenant', $tenant_id) AND session_activated.session_num >= $min_session
          ORDER BY session_activated.session_num DESC LIMIT 10`;
     const queryParams: Record<string, unknown> = { min_session: minSession, tenant_id: tenantId };
@@ -57,10 +57,10 @@ async function getStatus(db: KgDbClient, tenantId: string, project?: string): Pr
   const fetchRecentApproaches = async (): Promise<NodeDbRow[]> => {
     const minSession = Math.max(0, currentSession - 5);
     const query = project
-      ? `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name FROM node
+      ? `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name, container.name AS container_name FROM node
          WHERE type = 'approach' AND tenant = type::record('tenant', $tenant_id) AND session_activated.session_num >= $min_session AND project.name = $project
          ORDER BY session_activated.session_num DESC LIMIT 5`
-      : `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name FROM node
+      : `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name, container.name AS container_name FROM node
          WHERE type = 'approach' AND tenant = type::record('tenant', $tenant_id) AND session_activated.session_num >= $min_session
          ORDER BY session_activated.session_num DESC LIMIT 5`;
     const queryParams: Record<string, unknown> = { min_session: minSession, tenant_id: tenantId };
