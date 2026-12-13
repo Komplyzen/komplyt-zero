@@ -17,6 +17,8 @@ import {
 import { applySessionDecay } from '../activation.js';
 import { childLogger } from '../logger.js';
 import { DefaultContainerDeletedError, ensureDefaultContainer } from './default-container.js';
+import { MAX_LISTED_CONTAINERS, listAccessibleContainers, resolveContainer } from './container-resolver.js';
+import { setUserPin } from './session-pin.js';
 
 const logger = childLogger('session-start');
 
@@ -91,6 +93,16 @@ async function startSession(
   ctx: ToolContext,
   params: SessionStartParams
 ): Promise<ToolResult> {
+  // A pin that cannot be honoured fails the start before anything is written: falling back to
+  // the default would put the session's writes somewhere the caller did not choose, and a failed
+  // start must not leave a project behind.
+  let pinned: { id: string; name: string } | undefined;
+  if (params.container) {
+    const resolved = await resolveContainer(db, ctx, params.container);
+    if (!resolved.found) return toolError('NOT_FOUND', resolved.message);
+    pinned = { id: resolved.container.id, name: resolved.container.name };
+  }
+
   const sessionNum = await getNextSessionNum(db, ctx.tenantId);
 
   const projectResult = await resolveProject(
@@ -132,12 +144,22 @@ async function startSession(
     return toolError('INTERNAL', 'Failed to create session');
   }
 
+  // A session start always sets the caller's pin or clears the previous one, so a pin from an
+  // earlier session never carries over.
+  await setUserPin(db, ctx, pinned?.id ?? null);
+
   const nodesDecayed = await applySessionDecay(
     db,
     created.id,
     ctx.tenantId,
     params.project
   );
+
+  const accessible = await listAccessibleContainers(db, ctx);
+  const containers = accessible.slice(0, MAX_LISTED_CONTAINERS);
+  const hint = !pinned && accessible.length > 1
+    ? `You can use ${accessible.length} containers${accessible.length > containers.length ? ' (the list shows the first ' + containers.length + '; see kg_container_list)' : ''}. Pin one with container so this session's new nodes cannot land in the wrong place, or name a container on each write.`
+    : undefined;
 
   return toolSuccess({
     action: 'started',
@@ -147,12 +169,16 @@ async function startSession(
     tenant: ctx.tenantId,
     notes: params.notes,
     nodes_decayed: nodesDecayed,
+    ...(pinned && { container: pinned }),
+    containers,
+    containers_total: accessible.length,
+    ...(hint && { hint }),
   });
 }
 
 export const sessionStartTool: ToolHandler<SessionStartParams> = {
   name: 'kg_session_start',
-  description: 'Start a new working-memory session. Required before creating nodes or edges. Applies decay to the usage-based scores of existing nodes (node content is not changed), and can optionally create the named project (plus the default workspace records on first use) if it does not exist.',
+  description: 'Start a new working-memory session. Required before creating nodes or edges. Applies decay to the usage-based scores of existing nodes (node content is not changed), and can optionally create the named project (plus the default workspace records on first use) if it does not exist. Returns the containers you can use; pass container (name or id) to pin the session, so its writes go to that container and a node_create naming another one is refused.',
   inputSchema: sessionStartParamsSchema as z.ZodType<SessionStartParams>,
   responseSchema: sessionStartResponseSchema,
   requiredScope: 'kg:write',

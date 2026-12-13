@@ -15,10 +15,12 @@ import {
   SessionRecord,
 } from '../contracts.js';
 import { resolveActiveSession } from './session-core.js';
+import { setUserPin } from './session-pin.js';
 
 type Session = SessionRecord;
 
-async function endSession(db: KgDbClient, tenantId: string): Promise<ToolResult> {
+async function endSession(db: KgDbClient, ctx: ToolContext): Promise<ToolResult> {
+  const tenantId = ctx.tenantId;
   // CRITICAL: Filter by tenant to prevent cross-tenant session manipulation
   // (resolveActiveSession's query already enforces this).
   const openSession = await resolveActiveSession(db, tenantId);
@@ -36,6 +38,9 @@ async function endSession(db: KgDbClient, tenantId: string): Promise<ToolResult>
     return toolError('INTERNAL', 'Failed to end session');
   }
 
+  // Ending the session also ends the caller's container pin.
+  await setUserPin(db, ctx, null);
+
   return toolSuccess({
     action: 'ended',
     session_id: normalizeRecordId(updated.id),
@@ -49,7 +54,7 @@ async function endSession(db: KgDbClient, tenantId: string): Promise<ToolResult>
 
 export const sessionEndTool: ToolHandler<SessionEndParams> = {
   name: 'kg_session_end',
-  description: 'End the current session. Nodes and edges are kept; a new session must be started before further writes.',
+  description: 'End the current session. Nodes and edges are kept; a new session must be started before further writes. Also clears your container pin.',
   inputSchema: sessionEndParamsSchema as z.ZodType<SessionEndParams>,
   responseSchema: sessionEndResponseSchema,
   requiredScope: 'kg:write',
@@ -66,6 +71,6 @@ export const sessionEndTool: ToolHandler<SessionEndParams> = {
     _embed: EmbeddingProvider,
     ctx: ToolContext
   ): Promise<ToolResult> {
-    return endSession(db, ctx.tenantId);
+    return endSession(db, ctx);
   },
 };

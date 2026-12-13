@@ -412,6 +412,31 @@ recent_approaches: Node[]</code></pre>
         </div>
       </details>
 
+      <!-- kg_container_list -->
+      <details class="bg-zero-surface border border-zero-border rounded-lg group">
+        <summary class="px-6 py-4 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <code class="text-zero-accent font-medium">kg_container_list</code>
+            <span class="text-zero-muted">List the containers you can use</span>
+          </div>
+          <svg class="w-5 h-5 text-zero-muted group-open:rotate-180 transition" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </summary>
+        <div class="px-6 pb-4 border-t border-zero-border pt-4">
+          <p class="text-zero-muted mb-4">Read-only. A container decides who can see a node. Give a container by name or id to <code>kg_session_start</code> (to pin yourself to it), <code>kg_node_create</code>, <code>kg_node_update</code> (to move a node) or <code>kg_query</code> (to filter).</p>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div>
+              <p class="text-sm text-zero-muted mb-2">Parameters</p>
+              <pre class="bg-zero-bg border border-zero-border rounded p-3 text-sm"><code>(none)</code></pre>
+            </div>
+            <div>
+              <p class="text-sm text-zero-muted mb-2">Returns</p>
+              <pre class="bg-zero-bg border border-zero-border rounded p-3 text-sm"><code>containers: { id, name, is_default }[]
+count: number</code></pre>
+            </div>
+          </div>
+        </div>
+      </details>
+
       <!-- kg_meta_model -->
       <details class="bg-zero-surface border border-zero-border rounded-lg group">
         <summary class="px-6 py-4 flex items-center justify-between">

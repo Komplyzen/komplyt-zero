@@ -15,7 +15,7 @@ const logger = childLogger('mcp');
 const SUPPORTED_VERSIONS = ['2025-06-18', '2024-11-05'] as const;
 const NEWEST_VERSION = SUPPORTED_VERSIONS[0];
 
-const MCP_INSTRUCTIONS = 'Persistent knowledge graph memory. Query before recording to avoid duplicates; activate (kg_node_update) nodes you rely on so they survive decay; record decisions, observations, and problems - not todos. Querying, relating and starting sessions only update usage metrics (decay and activation scores) that weight future results; only kg_node_update changes node content.';
+const MCP_INSTRUCTIONS = 'Persistent knowledge graph memory. Query before recording to avoid duplicates; activate (kg_node_update) nodes you rely on so they survive decay; record decisions, observations, and problems - not todos. Querying, relating and starting sessions only update usage metrics (decay and activation scores) that weight future results; only kg_node_update changes node content. Containers decide who can see a node: see yours with kg_container_list (kg_session_start also returns them), pin a session to one with kg_session_start container, and use kg_node_update container only to move a node that was filed in the wrong container, when a user asks or after confirming the misfiling.';
 
 type McpRouteEnv = { Variables: { claims: KgTokenPayload; requestId: string; abortSignal?: AbortSignal } };
 

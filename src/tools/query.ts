@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { resolveContainer } from './container-resolver.js';
 import {
   ToolHandler,
   QueryParams,
@@ -14,6 +15,7 @@ import {
   Neighbor,
   EdgeResponse,
   normalizeRecordId,
+  extractRecordId,
   buildNodeRefs,
   NodeDbRow,
   nodeToResponse,
@@ -137,7 +139,8 @@ async function semanticSearch(
   db: KgDbClient,
   queryEmbedding: number[],
   params: QueryParams,
-  tenantId: string
+  tenantId: string,
+  containerId?: string
 ): Promise<Node[]> {
   // CRITICAL: Always filter by tenant - mandatory, not optional
   const conditions: string[] = [
@@ -149,6 +152,7 @@ async function semanticSearch(
   if (params.status) conditions.push('status = $status');
   if (params.project) conditions.push('project.name = $project');
   if (params.author) conditions.push("author = type::record('author', $author)");
+  if (containerId) conditions.push("container = type::record('container', $container_id)");
 
   const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
@@ -157,7 +161,7 @@ async function semanticSearch(
       *,
       project.name AS project_name,
       author.name AS author_name,
-      tenant.name AS tenant_name,
+      tenant.name AS tenant_name, container.name AS container_name,
       vector::similarity::cosine(embedding, $query_embedding) AS semantic_score,
       (decay_score * 0.3 + vector::similarity::cosine(embedding, $query_embedding) * 0.7) AS combined_score
     FROM node
@@ -175,6 +179,7 @@ async function semanticSearch(
   if (params.status) queryParams.status = params.status;
   if (params.project) queryParams.project = params.project;
   if (params.author) queryParams.author = params.author;
+  if (containerId) queryParams.container_id = containerId;
 
   return db.query<Node>(query, queryParams);
 }
@@ -182,7 +187,8 @@ async function semanticSearch(
 async function filterSearch(
   db: KgDbClient,
   params: QueryParams,
-  tenantId: string
+  tenantId: string,
+  containerId?: string
 ): Promise<Node[]> {
   // CRITICAL: Always filter by tenant - mandatory, not optional
   const conditions: string[] = ["tenant = type::record('tenant', $tenant_id)"];
@@ -191,11 +197,12 @@ async function filterSearch(
   if (params.status) conditions.push('status = $status');
   if (params.project) conditions.push('project.name = $project');
   if (params.author) conditions.push("author = type::record('author', $author)");
+  if (containerId) conditions.push("container = type::record('container', $container_id)");
 
   const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
   const query = `
-    SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name
+    SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name, container.name AS container_name
     FROM node
     ${whereClause}
     ORDER BY decay_score DESC
@@ -207,6 +214,7 @@ async function filterSearch(
   if (params.status) queryParams.status = params.status;
   if (params.project) queryParams.project = params.project;
   if (params.author) queryParams.author = params.author;
+  if (containerId) queryParams.container_id = containerId;
 
   return db.query<Node>(query, queryParams);
 }
@@ -220,8 +228,8 @@ async function fetchRelated(db: KgDbClient, nodeIds: string[]): Promise<Node[]> 
   // Subquery on traversal result to get full nodes with FK name resolution in one round-trip
   const results = await db.query<{ out_nodes: Node[]; in_nodes: Node[] }>(
     `SELECT
-       (SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name FROM ->edge->node) AS out_nodes,
-       (SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name FROM <-edge<-node) AS in_nodes
+       (SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name, container.name AS container_name FROM ->edge->node) AS out_nodes,
+       (SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name, container.name AS container_name FROM <-edge<-node) AS in_nodes
      FROM [${recordRefs}]`,
     params
   );
@@ -322,7 +330,7 @@ async function fetchNodesByIds(db: KgDbClient, ids: string[]): Promise<Node[]> {
   // `*` expansion and returns only the aliased fields (empty-looking rows),
   // so materialize the records in a subquery first and project on top of it.
   return db.query<Node>(
-    `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name FROM (SELECT * FROM [${recordRefs}])`,
+    `SELECT *, project.name AS project_name, author.name AS author_name, tenant.name AS tenant_name, container.name AS container_name FROM (SELECT * FROM [${recordRefs}])`,
     params
   );
 }
@@ -467,7 +475,8 @@ async function spreadingActivation(
   hops: number,
   spreadFactor: number,
   activationThreshold: number,
-  limit: number
+  limit: number,
+  containerId?: string
 ): Promise<ActivatedNodeResponse[]> {
   const activation = new Map<string, number>();
   const activationPaths = new Map<string, string[]>();
@@ -538,8 +547,11 @@ async function spreadingActivation(
 
   const nodes = await fetchNodesByIds(db, activatedIds);
 
+  // With a container filter, nodes elsewhere are dropped BEFORE the cut to `limit`, so they
+  // cannot take slots from nodes in the container.
   const results: ActivatedNodeResponse[] = nodes
     .filter(node => node.id)
+    .filter(node => !containerId || (node.container ? extractRecordId(node.container, 'container') : null) === containerId)
     .map(node => {
       // Normalize fetched node ID for map lookups
       const normalizedId = normalizeRecordId(String(node.id));
@@ -589,6 +601,16 @@ export const queryTool: ToolHandler<QueryParams> = {
       return toolError('NOT_FOUND', projectError);
     }
 
+    // The filter applies to the seeds and to whatever spreading or include_related adds, so a
+    // query filtered to one container returns no node from another. The `neighbors` references
+    // on each hit are still edge-level data: they can name a node in another container (an id,
+    // direction and weight, never its content).
+    let containerId: string | undefined;
+    if (params.container) {
+      const resolved = await resolveContainer(db, ctx, params.container);
+      if (!resolved.found) return toolError('NOT_FOUND', resolved.message);
+      containerId = resolved.container.id;
+    }
     let embedTime = 0;
     let searchTime = 0;
     let nodes: Node[];
@@ -597,11 +619,11 @@ export const queryTool: ToolHandler<QueryParams> = {
       const queryEmbedding = await embed.embedQuery(params.text);
       embedTime = Date.now() - embedStart;
       const searchStart = Date.now();
-      nodes = await semanticSearch(db, queryEmbedding, params, ctx.tenantId);
+      nodes = await semanticSearch(db, queryEmbedding, params, ctx.tenantId, containerId);
       searchTime = Date.now() - searchStart;
     } else {
       const searchStart = Date.now();
-      nodes = await filterSearch(db, params, ctx.tenantId);
+      nodes = await filterSearch(db, params, ctx.tenantId, containerId);
       searchTime = Date.now() - searchStart;
     }
     logger.info({ elapsed: Date.now() - startTime, embedTime, searchTime, nodeCount: nodes.length, phase: 'search' }, 'Query phase timing');
@@ -629,7 +651,8 @@ export const queryTool: ToolHandler<QueryParams> = {
         spreadHops,
         spreadFactor,
         activationThreshold,
-        params.limit ?? 10
+        params.limit ?? 10,
+        containerId
       );
 
       if (checkTimeout(startTime)) {
@@ -705,6 +728,7 @@ export const queryTool: ToolHandler<QueryParams> = {
 
       const existingIds = new Set(nodeIds);
       for (const node of related) {
+        if (containerId && (node.container ? extractRecordId(node.container, 'container') : null) !== containerId) continue;
         if (!existingIds.has(node.id)) {
           responseNodes.push(nodeToResponse(node));
           existingIds.add(node.id);

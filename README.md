@@ -124,17 +124,18 @@ The server tells every client how to use it, but a few habits separate a graph t
 
 | Tool | What it does |
 |------|--------------|
-| `kg_session_start` | Starts a session in a project and applies decay to that project's nodes |
+| `kg_session_start` | Starts a session in a project and applies decay to that project's nodes; lists the containers you can use, and can pin you to one |
 | `kg_session_end` | Ends the current session |
 | `kg_session_info` | Shows the current session and node counts (read-only) |
 | `kg_status` | Lists open problems and todos, and recent decisions and approaches (read-only) |
 | `kg_node_create` | Records an observation, decision, argument, todo, problem, mitigation, workaround or approach |
-| `kg_node_update` | Changes a node's status, content or tags (tags replace the whole list), and re-activates it |
-| `kg_query` | Semantic search with type, status and project filters, plus spreading activation |
+| `kg_node_update` | Changes a node's status, content or tags (tags replace the whole list), or moves it to another container, and re-activates it |
+| `kg_query` | Semantic search with type, status, project and container filters, plus spreading activation |
 | `kg_relate` | Creates an edge between two nodes, or strengthens an existing one |
+| `kg_container_list` | Lists the containers you can use, with name, id and which is the default (read-only) |
 | `kg_meta_model` | Reads the stored methodology, resiliency or process model of a container, project or person (read-only; computed ahead of time, see [docs/meta-model.md](docs/meta-model.md)) |
 
-Only `kg_node_update` changes what a node says. Querying, relating and starting sessions change usage scores, which shape future rankings. Pass `read_only: true` to `kg_query` when you are only looking, for example from a dashboard. The same operations are available over REST under `/api/v1`, described by `/api/v1/openapi.json`. Full parameter schemas are in `src/contracts.ts`. From 1.0.3, unknown parameters are rejected with an error that names them and lists the valid ones; earlier versions ignore them. If you used the tools under their earlier names, see [docs/migration-tool-split.md](docs/migration-tool-split.md).
+Only `kg_node_update` changes what a node says. Querying, relating and starting sessions change usage scores, which shape future rankings. Pass `read_only: true` to `kg_query` when you are only looking, for example from a dashboard. Most operations are also available over REST under `/api/v1`, described by `/api/v1/openapi.json`; `kg_container_list` and `kg_meta_model` are MCP only, and REST calls have no active session, so a container pin does not apply to them. Full parameter schemas are in `src/contracts.ts`. From 1.0.3, unknown parameters are rejected with an error that names them and lists the valid ones; earlier versions ignore them. If you used the tools under their earlier names, see [docs/migration-tool-split.md](docs/migration-tool-split.md).
 
 ## Embeddings
 

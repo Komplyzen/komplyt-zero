@@ -49,6 +49,7 @@ Two rules for whoever fills the table:
 
 - `model` must have the documented shape for its `lens`. The tool checks it before serving and answers with an
   `internal_error` (logging `job_version`) instead of passing a malformed model to a client.
+- A node moved to another container (`kg_node_update` with `container`) stays reflected in the old container's stored model until the next run of whatever fills the table, and the new container's model only includes it after that run too.
 - Rows belong to live containers. A container that is soft-deleted serves no model (`container_not_found`), and the
   hard purge deletes its `meta_model` rows with it. Remove the rows of anything you delete yourself.
 
