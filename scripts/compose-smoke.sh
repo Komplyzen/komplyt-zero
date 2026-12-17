@@ -41,7 +41,7 @@ dcf config -q || fail "docker-compose.yml does not parse"
 dcf -f docker-compose.yml -f docker-compose.build.yml config -q || fail "the build override does not parse"
 dcf -f docker-compose.yml -f docker-compose.fixture.yml config -q || fail "the fixture override does not parse"
 dcf config --format json | jq -e '
-    .services.kg.image == "ghcr.io/komplyzen/komplyt-zero:1.0" and (.services.kg | has("build") | not)
+    .services.kg.image == "ghcr.io/komplyzen/komplyt-zero:1.1" and (.services.kg | has("build") | not)
     and (.services | has("ollama") and has("ollama-pull"))' >/dev/null \
   || fail "the default compose file must pull the published image and still start ollama"
 dcf -f docker-compose.yml -f docker-compose.build.yml config --format json \

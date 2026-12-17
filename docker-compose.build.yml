@@ -4,7 +4,7 @@
 #
 # The build needs far more memory and disk than running the image (a 6 GB VM did not finish it) and
 # downloads dependencies, so it also fails behind a proxy that inspects TLS. The result is tagged
-# kg-zero-kg:local, not ghcr.io/komplyzen/komplyt-zero:1.0, so a source build never replaces or
+# kg-zero-kg:local, not ghcr.io/komplyzen/komplyt-zero:1.1, so a source build never replaces or
 # shadows the image a later `docker compose pull` fetches.
 services:
   kg:
