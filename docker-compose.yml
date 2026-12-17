@@ -5,7 +5,7 @@
 #   [ -f .env ] || { umask 077; printf 'KG_JWT_SECRET=%s\nDB_ROOT_PASS=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env; }
 #   docker compose up
 #
-# The server image is pulled from ghcr.io/komplyzen/komplyt-zero:1.0, the latest 1.0.x release. Unlike every
+# The server image is pulled from ghcr.io/komplyzen/komplyt-zero:1.1, the latest 1.1.x release. Unlike every
 # other image below it is not pinned by digest: it floats on the minor tag, so `docker compose pull` brings
 # patch releases. This file on main can be ahead of the released image: a change here that needs a new
 # variable or service is released before it reaches people who pull the image.
@@ -146,7 +146,7 @@ services:
 
   kg:
     <<: *hardened
-    image: ghcr.io/komplyzen/komplyt-zero:1.0
+    image: ghcr.io/komplyzen/komplyt-zero:1.1
     networks: [backend, frontend]
     read_only: true
     tmpfs:
