@@ -7,14 +7,14 @@
 #   scripts/local-db.sh env       print the KG_DB_* lines for src/.env
 #
 # Env overrides:
-#   SURREAL_IMAGE   default surrealdb/surrealdb:v3.2.4 (CI's engine; v3.0.0 has a PERMISSIONS closure bug)
+#   SURREAL_IMAGE   default surrealdb/surrealdb:v3.3.5 (CI's engine; v3.0.0 has a PERMISSIONS closure bug)
 #   SURREAL_PORT    default 8000 (bound to 127.0.0.1)
 #   KG_DB_NAME      default local (integration tests refuse "main"; use "test" for them)
 #   KG_LOCAL_PERSIST=1   keep data in the docker volume kg-local-data instead of memory
 
 set -euo pipefail
 
-SURREAL_IMAGE="${SURREAL_IMAGE:-surrealdb/surrealdb:v3.2.4}"
+SURREAL_IMAGE="${SURREAL_IMAGE:-surrealdb/surrealdb:v3.3.5}"
 SURREAL_PORT="${SURREAL_PORT:-8000}"
 KG_DB_NAME="${KG_DB_NAME:-local}"
 CONTAINER=kg-local-surrealdb

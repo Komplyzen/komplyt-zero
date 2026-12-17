@@ -5,7 +5,7 @@ This guide gets the Zero HTTP server running against your own SurrealDB, with yo
 ## What you need
 
 - [Bun](https://bun.sh) 1.x. The server uses Bun's HTTP server, so Node will not run it.
-- SurrealDB 3.x. CI runs against v3.2.4, which is what `scripts/local-db.sh` starts.
+- SurrealDB 3.x. CI runs against v3.3.5, which is what `scripts/local-db.sh` starts.
 - An embedding provider: a Cohere API key, or Ollama with a 1024-dimension model.
 - For more than one user: an OIDC issuer that publishes a JWKS and can add a custom `tenantId` claim to access tokens. If you are the only user, local auth mode (`KG_AUTH_MODE=local`) needs no issuer.
 
@@ -43,7 +43,7 @@ cd src
 ../scripts/local-db.sh up
 ```
 
-The script starts `surrealdb/surrealdb:v3.2.4` on `127.0.0.1:8000` with `root`/`root`, creates the `kg` namespace and a database (`local` unless you set `KG_DB_NAME`), and prints the `KG_DB_*` lines for your `.env`. Data lives in memory unless you set `KG_LOCAL_PERSIST=1`. `../scripts/local-db.sh down` removes the container. Override the image with `SURREAL_IMAGE`.
+The script starts `surrealdb/surrealdb:v3.3.5` on `127.0.0.1:8000` with `root`/`root`, creates the `kg` namespace and a database (`local` unless you set `KG_DB_NAME`), and prints the `KG_DB_*` lines for your `.env`. Data lives in memory unless you set `KG_LOCAL_PERSIST=1`. `../scripts/local-db.sh down` removes the container. Override the image with `SURREAL_IMAGE`.
 
 For anything you intend to keep, run SurrealDB the way you run your other databases, with persistent storage and backups.
 

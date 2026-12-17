@@ -28,7 +28,7 @@ fi
 RUN_ATTEMPT="${RUN_ATTEMPT:-1}"
 if (( LEG_IDX < 0 || LEG_IDX > 9 )); then echo "lib.sh: LEG_IDX must be 0..9 (got ${LEG_IDX}); more than 10 concurrent legs is not supported" >&2; exit 64; fi
 
-SURREAL_IMAGE="${SURREAL_IMAGE:-surrealdb/surrealdb:v3.2.4}"
+SURREAL_IMAGE="${SURREAL_IMAGE:-surrealdb/surrealdb:v3.3.5}"
 RUN_HASH=$(( $(printf '%s' "${RUN_ID}" | cksum | cut -d' ' -f1) % 10 ))
 PORT_OFF=$(( RUN_HASH * 10 + LEG_IDX ))
 SURREAL_PORT=$((8000 + PORT_OFF))

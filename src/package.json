@@ -81,7 +81,7 @@
     "nanoid": "^3.3.18",
     "qs": "^6.16.0",
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.1"
+      "minimatch": "^11.0.10"
     }
   },
   "devDependencies": {
