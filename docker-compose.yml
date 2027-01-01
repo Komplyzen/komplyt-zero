@@ -121,7 +121,7 @@ services:
     <<: *hardened
     networks: [backend, egress]
     pids_limit: 512
-    image: ollama/ollama:0.40.4@sha256:926d40fd6eeeebd346b5c358a63de2a10ec995371cd93dd22f1843200694b1a6
+    image: ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
     volumes:
       - ollama-data:/root/.ollama
     healthcheck:
@@ -135,7 +135,7 @@ services:
   ollama-pull:
     <<: *hardened
     networks: [backend]
-    image: ollama/ollama:0.40.4@sha256:926d40fd6eeeebd346b5c358a63de2a10ec995371cd93dd22f1843200694b1a6
+    image: ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
     depends_on:
       ollama:
         condition: service_healthy
